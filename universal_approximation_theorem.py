@@ -11,13 +11,23 @@ def f(x):
 
 # Bump network
 class BumpNetwork:
-    def __init__(self, f, N):
-        self.w = 200.0 * N
-        edges = np.linspace(0, 1, N + 1)
+    def __init__(self, f, N, domain=(0.0, 1.0)):
+        self.a, self.b = domain
+        grid = np.linspace(self.a, self.b, 10000)
+        vals = f(grid)
+        self.y_min = np.min(vals)
+        self.y_max = np.max(vals)
+        span = self.y_max - self.y_min if self.y_max > self.y_min else 1.0
+
+        self.w = 200.0 * N / (self.b - self.a)
+        edges = np.linspace(self.a, self.b, N + 1)
         mid = (edges[:-1] + edges[1:]) / 2
         edges[0] -= 10 / self.w
         edges[-1] += 10 / self.w
-        h = logit(f(mid))
+
+        f_scaled = np.clip((f(mid) - self.y_min) / span, 1e-6, 1 - 1e-6)
+        h = logit(f_scaled)
+
         self.b1 = -self.w * np.concatenate([edges[:-1], edges[1:]])
         self.w2 = np.concatenate([h, -h])
         self.neurons = 2 * N
@@ -25,7 +35,9 @@ class BumpNetwork:
 
     def __call__(self, x):
         hidden = expit(self.w * np.asarray(x)[:, None] + self.b1)
-        return expit(hidden @ self.w2)
+        out_scaled = expit(hidden @ self.w2)
+        span = self.y_max - self.y_min if self.y_max > self.y_min else 1.0
+        return out_scaled * span + self.y_min
 
 
 # Trained network
